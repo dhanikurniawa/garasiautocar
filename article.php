@@ -1,4 +1,5 @@
 <?php
+session_start();
 include "koneksi.php";
 include "upload_foto.php";
 ?>
@@ -16,75 +17,97 @@ include "upload_foto.php";
 
 </div>
 
-<!-- ================= MODAL TAMBAH (HANYA 1x) ================= -->
-<div class="modal fade" id="modalTambah" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+<!-- ================= MODAL TAMBAH ================= -->
+<div class="modal fade" id="modalTambah" tabindex="-1">
     <div class="modal-dialog">
-        <div class="modal-content">
+        <form method="post" enctype="multipart/form-data" class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Tambah Article</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
-            <form method="post" enctype="multipart/form-data">
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Judul</label>
-                        <input type="text" class="form-control" name="judul" required>
-                    </div>
+            <div class="modal-body">
+                <input type="text" name="judul" class="form-control mb-2" placeholder="Judul" required>
+                <textarea name="isi" class="form-control mb-2" rows="4" placeholder="Isi" required></textarea>
+                <input type="file" name="gambar" class="form-control">
+            </div>
 
-                    <div class="mb-3">
-                        <label class="form-label">Isi</label>
-                        <textarea class="form-control" name="isi" rows="4" required></textarea>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label">Gambar</label>
-                        <input type="file" class="form-control" name="gambar">
-                    </div>
-                </div>
-
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" name="simpan" class="btn btn-primary">Simpan</button>
-                </div>
-            </form>
-
-        </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button name="tambah" class="btn btn-primary">Simpan</button>
+            </div>
+        </form>
     </div>
 </div>
-<!-- ================= END MODAL TAMBAH ================= -->
-
 
 <script>
+function load_data(hlm = 1) {
+    $.ajax({
+        url: "article_data.php",
+        method: "POST",
+        data: { hlm: hlm },
+        success: function (data) {
+            $("#article_data").html(data);
+        }
+    });
+}
+
 $(document).ready(function () {
     load_data();
 
-    function load_data(hlm = 1) {
+    $(document).on('click', '.halaman', function(){
+        load_data($(this).attr("id"));
+    });
+
+    // 🔥 HAPUS FIX
+    $(document).on("submit", ".form-hapus", function(e){
+        e.preventDefault();
+
         $.ajax({
             url: "article_data.php",
-            method: "POST",
-            data: { hlm: hlm },
-            success: function (data) {
-                $("#article_data").html(data);
+            type: "POST",
+            data: $(this).serialize(),
+            dataType: "json",
+            success: function(res){
+                if(res.status === "ok"){
+                    $(".modal").modal("hide");
+                    load_data();
+                }
             }
-        })
-    }
-    $(document).on('click', '.halaman', function(){
-    var hlm = $(this).attr("id");
-    load_data(hlm);
-});
+        });
+    });
+
+    // 🔥 EDIT FIX
+    $(document).on("submit", ".form-edit", function(e){
+        e.preventDefault();
+
+        let formData = new FormData(this);
+
+        $.ajax({
+            url: "article_data.php",
+            type: "POST",
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function(){
+                $(".modal").modal("hide");
+                load_data();
+            }
+        });
+    });
 });
 </script>
 
-<?php
-/* ===================== SIMPAN / UPDATE ===================== */
-if (isset($_POST['simpan'])) {
 
-    $judul     = $_POST['judul'];
-    $isi       = $_POST['isi'];
-    $tanggal   = date("Y-m-d H:i:s");
-    $username  = $_SESSION['username'];
-    $gambar    = '';
+<?php
+/* ===================== TAMBAH ===================== */
+if (isset($_POST['tambah'])) {
+
+    $judul    = $_POST['judul'];
+    $isi      = $_POST['isi'];
+    $tanggal  = date("Y-m-d H:i:s");
+    $username = $_SESSION['username'];
+    $gambar   = '';
 
     if (!empty($_FILES['gambar']['name'])) {
         $upload = upload_foto($_FILES['gambar']);
@@ -96,43 +119,13 @@ if (isset($_POST['simpan'])) {
         }
     }
 
-    // INSERT
     $stmt = $conn->prepare(
         "INSERT INTO article (judul, isi, gambar, tanggal, username)
          VALUES (?, ?, ?, ?, ?)"
     );
     $stmt->bind_param("sssss", $judul, $isi, $gambar, $tanggal, $username);
+    $stmt->execute();
 
-    if ($stmt->execute()) {
-        echo "<script>alert('Simpan data sukses');location='admin.php?page=article';</script>";
-    } else {
-        echo "<script>alert('Simpan data gagal');</script>";
-    }
-
-    $stmt->close();
-    $conn->close();
-}
-
-/* ===================== HAPUS ===================== */
-if (isset($_POST['hapus'])) {
-
-    $id     = $_POST['id'];
-    $gambar = $_POST['gambar'];
-
-    if ($gambar && file_exists("img/$gambar")) {
-        unlink("img/$gambar");
-    }
-
-    $stmt = $conn->prepare("DELETE FROM article WHERE id=?");
-    $stmt->bind_param("i", $id);
-
-    if ($stmt->execute()) {
-        echo "<script>alert('Hapus data sukses');location='admin.php?page=article';</script>";
-    } else {
-        echo "<script>alert('Hapus data gagal');</script>";
-    }
-
-    $stmt->close();
-    $conn->close();
+    echo "<script>alert('Article berhasil ditambahkan');location='admin.php?page=article';</script>";
 }
 ?>
